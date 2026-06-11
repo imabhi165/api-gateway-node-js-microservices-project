@@ -1,0 +1,7 @@
+version: "3.8"
+services:
+  user-services:
+    build: ./user-services
+    container_name: user-services
+    ports:
+      - "3000:3000"
