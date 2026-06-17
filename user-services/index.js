@@ -42,6 +42,6 @@ app.post("/users", async (req, res) => {
   }
 });
 
-app.listen(port, () => {
-  console.log(`express app is listening on:${port}`);
+app.listen(PORT, () => {
+  console.log(`express app is listening on:${PORT}`);
 });
