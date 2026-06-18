@@ -17,5 +17,25 @@ services:
     depends_on:
       - mongo
 
+  task-services:
+    build: ./task-services
+    container_name: task-services
+    env_file:
+      - ./task-services/.env
+    ports:
+      - "3002:3002"
+    depends_on:
+      - mongo
+
+  notification-services:
+    build: ./notification-services
+    container_name: notification-services
+    env_file:
+      - ./notification-services/.env
+    ports:
+      - "3003:3003"
+    depends_on:
+      - mongo
+
 volumes:
   mongo-data:

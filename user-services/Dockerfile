@@ -1,6 +1,6 @@
-FROM node:18-alpine
+FROM node:22-alpine
 
-WORKDIR /app
+WORKDIR /app/user-services
 
 COPY package*.json ./
 
