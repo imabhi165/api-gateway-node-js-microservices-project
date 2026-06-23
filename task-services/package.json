@@ -11,6 +11,8 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "amqplib": "^2.0.1",
+    "body-parser": "^1.20.3",
     "express": "^5.2.1",
     "mongoose": "^9.7.0"
   }
