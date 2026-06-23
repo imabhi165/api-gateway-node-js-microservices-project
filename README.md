@@ -1,49 +1,91 @@
 # Node.js Microservices Architecture
 
-A production-ready, enterprise-grade microservices platform built with Node.js, Express, MongoDB, and Docker. This project demonstrates best practices for distributed system design, scalability, and containerized deployment.
+A production-ready, enterprise-grade microservices platform built with Node.js, Express, MongoDB, and RabbitMQ. This project demonstrates best practices for distributed system design, scalability, event-driven architecture, and containerized deployment.
 
 ## 🎯 Project Overview
 
-This is a complete microservices-based application that handles user management, task tracking, and notifications across three independent, scalable services. Each service is containerized, independently deployable, and communicates via REST APIs and message queues.
+This is a complete event-driven microservices-based application that handles user management, task tracking, and notifications across three independent, scalable services. Each service is containerized, independently deployable, and communicates via REST APIs and asynchronous message queues (RabbitMQ).
 
 **Perfect for:**
 - Learning microservices architecture patterns
 - Building scalable distributed systems
+- Event-driven asynchronous communication
 - Production deployment with Docker Compose
 - Team collaboration on independent services
 - Enterprise-grade application development
 
-## 📦 Architecture
+## 🏗️ System Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                   CLIENT / API CONSUMER                         │
+└────────────┬────────────────────────────────────────────────────┘
+             │
+             │ HTTP REST Requests
+             ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    MICROSERVICES LAYER                          │
+├──────────────────┬──────────────────┬──────────────────────────┤
+│  USER-SERVICES   │  TASK-SERVICES   │  NOTIFICATION-SERVICES   │
+│   (Port 3001)    │   (Port 3002)    │    (Port 3003)           │
+│                  │                  │                          │
+│ • Create User    │ • Create Task    │ • Event Listener         │
+│ • List Users     │ • List Tasks     │ • Email Sender (TODO)    │
+│ • Get User       │ • Get Task       │ • Notification Log       │
+│ • Update User    │ • Update Task    │                          │
+│ • Delete User    │ • Delete Task    │                          │
+│ • Search Users   │ • Mark Complete  │                          │
+│                  │ • Filter Tasks   │                          │
+└────────┬─────────┴────────┬─────────┴──────────┬───────────────┘
+         │ Publish Events   │ Publish Events     │ Subscribe
+         │                  │                    │ to Events
+         └──────────────────┴────────────────────┘
+                         │
+         ┌───────────────▼─────────────────┐
+         │    RABBITMQ MESSAGE BROKER      │
+         ├─────────────────────────────────┤
+         │  Exchanges:                     │
+         │  • user_events (topic)          │
+         │  • task_events (topic)          │
+         │                                 │
+         │  Queues:                        │
+         │  • notification.user.queue      │
+         │  • notification.task.queue      │
+         └─────────────────────────────────┘
+                         │
+         ┌───────────────▼──────────────────┐
+         │    MONGODB DATABASE LAYER        │
+         ├────────────────────────────────┤
+         │ • user-services-db             │
+         │ • task-services-db             │
+         │ • notification-services-db     │
+         └────────────────────────────────┘
+```
+
+## 📦 Project Structure
 
 ```
 api-gateway/                             # Main API Gateway Directory
 ├── user-services/                       # User Management Microservice
 │   ├── index.js                         # Express server with MongoDB models
-│   ├── package.json                     # Dependencies
-│   ├── .env.example                     # Configuration template
-│   ├── .gitignore                       # Git rules
+│   ├── package.json                     # Dependencies (includes amqplib)
 │   ├── Dockerfile                       # Container definition
-│   ├── logger/                          # Logging utilities
 │   └── README.md                        # Service documentation
 │
 ├── task-services/                       # Task Management Microservice
 │   ├── index.js                         # Express server with MongoDB models
-│   ├── package.json                     # Dependencies
-│   ├── .env.example                     # Configuration template
-│   ├── .gitignore                       # Git rules
+│   ├── package.json                     # Dependencies (includes amqplib)
 │   ├── Dockerfile                       # Container definition
 │   └── README.md                        # Service documentation
 │
 ├── notification-services/               # Notification Microservice
-│   ├── index.js                         # Express server with event handling
+│   ├── index.js                         # RabbitMQ event consumer
 │   ├── package.json                     # Dependencies (includes amqplib)
-│   ├── .env.example                     # Configuration template
-│   ├── .gitignore                       # Git rules
 │   ├── Dockerfile                       # Container definition
 │   └── README.md                        # Service documentation
 │
-├── docker-compose.yml                   # Orchestration for all services
-├── .gitignore                           # Git rules for gateway
+├── mongo-data/                          # MongoDB persistent storage
+├── docker-compose.yml                   # Docker Compose orchestration
 └── README.md                            # This file - Project overview
 ```
 
@@ -483,20 +525,6 @@ Code → Git → Build → Test → Docker Build → Push → Deploy
    git push origin feature/amazing-feature
    ```
 
-## 📄 License
-
-This project is licensed under the ISC License - see LICENSE file for details.
-
-## 📞 Support & Contact
-
-For issues, questions, or feature requests:
-1. Check the service-specific READMEs
-2. Review troubleshooting guides
-3. Open an issue in the repository
-4. Contact the development team
-
-## 🎓 Learning Resources
-
 ### Microservices Architecture
 - [Microservices Patterns](https://microservices.io/)
 - [Service Communication Patterns](https://microservices.io/patterns/communication-style/messaging.html)
@@ -512,15 +540,3 @@ For issues, questions, or feature requests:
 - [12 Factor App](https://12factor.net/)
 - [Node.js Best Practices](https://github.com/goldbergyoni/nodebestpractices)
 - [Docker Best Practices](https://docs.docker.com/develop/dev-best-practices/)
-
-## 📝 Version History
-
-| Version | Date | Changes |
-|---------|------|---------|
-| 1.0.0 | 2026-06-18 | Initial microservices architecture with 3 services |
-
----
-
-**Last Updated:** 2026-06-18  
-**Maintainers:** Development Team  
-**Status:** Active Development ✅

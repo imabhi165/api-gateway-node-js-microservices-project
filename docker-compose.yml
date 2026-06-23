@@ -7,6 +7,17 @@ services:
     volumes:
       - ./mongo-data:/data/db
 
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: password123
+      RABBITMQ_DEPRECATED_FEATURES_PERMIT: "management_metrics_collection"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
   user-services:
     build: ./user-services
     container_name: user-services
