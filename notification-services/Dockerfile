@@ -1,6 +1,6 @@
 FROM node:22-alpine
 
-WORKDIR /app/user-services
+WORKDIR /app/notification-services
 
 COPY package*.json ./
 
