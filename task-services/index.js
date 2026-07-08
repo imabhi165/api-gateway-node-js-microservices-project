@@ -75,7 +75,16 @@ function publishEvent(eventType, data) {
 // Get all tasks
 app.get("/tasks", async (req, res) => {
   try {
-    const tasks = await Task.find().select("-__v").sort({ createdAt: -1 });
+    const headerUserId = req.headers["x-user-id"];
+    const headerUserRole = req.headers["x-user-role"];
+    const query = {};
+
+    // If request comes through API Gateway and user is not an admin, filter tasks by their user ID
+    if (headerUserId && headerUserRole !== "admin") {
+      query.userId = headerUserId;
+    }
+
+    const tasks = await Task.find(query).select("-__v").sort({ createdAt: -1 });
     res.json(tasks);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -84,7 +93,10 @@ app.get("/tasks", async (req, res) => {
 
 // Create new task
 app.post("/tasks", async (req, res) => {
-  const { title, description, userId, priority, dueDate, tags, assignedBy } = req.body;
+  const { title, description, priority, dueDate, tags, assignedBy } = req.body;
+  // Resolve userId from gateway headers or fallback to request body for backward compatibility
+  const userId = req.headers["x-user-id"] || req.body.userId;
+  
   try {
     if (!title || !userId) {
       return res.status(400).json({ error: "Title and userId are required" });
