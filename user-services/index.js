@@ -4,6 +4,55 @@ const bodyParser = require("body-parser");
 const amqp = require("amqplib");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const nodemailer = require("nodemailer");
+
+// Nodemailer SMTP Transport Config (generic/Gmail support)
+const mailTransporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST || "smtp.gmail.com",
+  port: parseInt(process.env.SMTP_PORT || "587"),
+  secure: process.env.SMTP_SECURE === "true", // true for 465, false for 587/other ports
+  auth: {
+    user: process.env.SMTP_USER || "", // email address
+    pass: process.env.SMTP_PASS || "", // email app password
+  },
+});
+
+// Helper function to send OTP email
+async function sendOTPEmail(email, otpCode) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.log("ℹ️ [User Service] SMTP credentials not configured. Skipping email dispatch.");
+    return;
+  }
+
+  const mailOptions = {
+    from: `"AG Microservices Security" <${process.env.SMTP_USER}>`,
+    to: email,
+    subject: "🔑 Verify Your Account - One-Time Password (OTP)",
+    html: `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 550px; margin: 30px auto; padding: 30px; border: 1px solid #eef2f5; border-radius: 12px; background-color: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+        <div style="text-align: center; margin-bottom: 20px;">
+          <h2 style="color: #0d6efd; margin: 0; font-size: 24px; font-weight: 700;">Account Verification Required</h2>
+        </div>
+        <p style="color: #495057; font-size: 15px; line-height: 1.6; margin-bottom: 20px;">
+          Thank you for signing up with AG Microservices. Please use the following 6-digit One-Time Password (OTP) to verify and activate your account:
+        </p>
+        <div style="background-color: #f8f9fa; border: 1px dashed #0d6efd; padding: 18px; border-radius: 8px; font-size: 28px; font-weight: 800; letter-spacing: 6px; text-align: center; color: #212529; margin: 25px 0;">
+          ${otpCode}
+        </div>
+        <p style="color: #6c757d; font-size: 13px; line-height: 1.5; margin-bottom: 0;">
+          This OTP is valid for <strong>5 minutes</strong>. If you did not request this registration, please ignore this email.
+        </p>
+      </div>
+    `,
+  };
+
+  try {
+    await mailTransporter.sendMail(mailOptions);
+    console.log(`✉️ [User Service] Verification OTP email dispatched successfully to: ${email}`);
+  } catch (err) {
+    console.error(`❌ [User Service] Failed to send OTP email to ${email}:`, err.message);
+  }
+}
 
 const app = express();
 const JWT_SECRET = process.env.JWT_SECRET || "your_jwt_secret_key_12345";
@@ -157,15 +206,21 @@ app.post("/register", async (req, res) => {
     // Generate random 6-digit OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     
-    // Save OTP to DB
+    // Hash the OTP using Bcrypt to prevent scammer compromise / DB read vulnerability
+    const hashedOtp = await bcrypt.hash(otpCode, 10);
+
+    // Save hashed OTP to DB
     await OTP.deleteMany({ email }); // Delete any prior OTPs
-    const otpRecord = new OTP({ email, code: otpCode });
+    const otpRecord = new OTP({ email, code: hashedOtp });
     await otpRecord.save();
 
-    // Print OTP in Console for verification
+    // Print OTP in Console for local development
     console.log("\n========================================");
     console.log(`✉️  DEVELOPMENT OTP CODE FOR ${email}: ${otpCode}`);
     console.log("========================================\n");
+
+    // Asynchronously dispatch the email so it doesn't block the HTTP response thread
+    sendOTPEmail(email, otpCode);
 
     res.status(201).json({
       message: "Registration successful. Please verify the OTP sent to your email.",
@@ -187,8 +242,23 @@ app.post("/verify-otp", async (req, res) => {
       return res.status(400).json({ error: "Email and OTP code are required" });
     }
 
-    const record = await OTP.findOne({ email, code: otp });
-    if (!record) {
+    // Retrieve all valid OTP records for this email
+    const records = await OTP.find({ email });
+    if (!records || records.length === 0) {
+      return res.status(400).json({ error: "Invalid or expired OTP" });
+    }
+
+    // Verify OTP using Bcrypt compare
+    let verifiedRecord = null;
+    for (const record of records) {
+      const isMatch = await bcrypt.compare(otp, record.code);
+      if (isMatch) {
+        verifiedRecord = record;
+        break;
+      }
+    }
+
+    if (!verifiedRecord) {
       return res.status(400).json({ error: "Invalid or expired OTP" });
     }
 
@@ -203,8 +273,8 @@ app.post("/verify-otp", async (req, res) => {
       return res.status(404).json({ error: "User profile not found" });
     }
 
-    // Delete the verified OTP
-    await OTP.deleteOne({ _id: record._id });
+    // Delete all utilized OTPs for this email to prevent reuse
+    await OTP.deleteMany({ email });
 
     // Publish event now that user is verified!
     publishEvent("user.created", {
