@@ -17,70 +17,86 @@ This is a complete event-driven microservices-based application that handles use
 ## 🏗️ System Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                   CLIENT / API CONSUMER                         │
-└────────────┬────────────────────────────────────────────────────┘
-             │
-             │ HTTP REST Requests
-             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    MICROSERVICES LAYER                          │
-├──────────────────┬──────────────────┬──────────────────────────┤
-│  USER-SERVICES   │  TASK-SERVICES   │  NOTIFICATION-SERVICES   │
-│   (Port 3001)    │   (Port 3002)    │    (Port 3003)           │
-│                  │                  │                          │
-│ • Create User    │ • Create Task    │ • Event Listener         │
-│ • List Users     │ • List Tasks     │ • Email Sender (TODO)    │
-│ • Get User       │ • Get Task       │ • Notification Log       │
-│ • Update User    │ • Update Task    │                          │
-│ • Delete User    │ • Delete Task    │                          │
-│ • Search Users   │ • Mark Complete  │                          │
-│                  │ • Filter Tasks   │                          │
-└────────┬─────────┴────────┬─────────┴──────────┬───────────────┘
-         │ Publish Events   │ Publish Events     │ Subscribe
-         │                  │                    │ to Events
-         └──────────────────┴────────────────────┘
-                         │
-         ┌───────────────▼─────────────────┐
-         │    RABBITMQ MESSAGE BROKER      │
-         ├─────────────────────────────────┤
-         │  Exchanges:                     │
-         │  • user_events (topic)          │
-         │  • task_events (topic)          │
-         │                                 │
-         │  Queues:                        │
-         │  • notification.user.queue      │
-         │  • notification.task.queue      │
-         └─────────────────────────────────┘
-                         │
-         ┌───────────────▼──────────────────┐
-         │    MONGODB DATABASE LAYER        │
-         ├────────────────────────────────┤
-         │ • user-services-db             │
-         │ • task-services-db             │
-         │ • notification-services-db     │
-         └────────────────────────────────┘
+                       ┌──────────────────────────────────────┐
+                       │        CLIENT / API CONSUMER         │
+                       └──────────────────┬───────────────────┘
+                                          │
+                                          │ HTTP REST Requests
+                                          ▼
+                       ┌──────────────────────────────────────┐
+                       │       API GATEWAY (Port 3000)        │
+                       │   • Rate Limiting                    │
+                       │   • JWT Auth Verification            │
+                       │   • Identity Header Propagation      │
+                       └───────┬──────────┬──────────┬────────┘
+                               │          │          │
+                     Proxy     │          │          │     Proxy
+                  ┌────────────┘          │          └────────────┐
+                  ▼                       ▼                       ▼
+      ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐
+      │    USER-SERVICES     │ │    TASK-SERVICES     │ │NOTIFICATION-SERVICES │
+      │     (Port 3001)      │ │     (Port 3002)      │ │     (Port 3003)      │
+      │   • Register & Login │ │   • Task CRUD        │ │   • Event Listener   │
+      │   • User Profile CRUD│ │   • Authorization    │ │   • Get Notifications│
+      │   • MongoDB Backend  │ │   • MongoDB Backend  │ │   • MongoDB Backend  │
+      └──────────┬───────────┘ └──────────┬───────────┘ └──────────┬───────────┘
+                 │ Publish Events         │ Publish Events         │ Subscribe
+                 │                        │                        │ to Events
+                 └────────────────────────┼────────────────────────┘
+                                          │
+                                          ▼
+                              ┌───────────────────────┐
+                              │  RABBITMQ BROKER      │
+                              ├───────────────────────┤
+                              │ Exchanges:            │
+                              │ • user_events (topic) │
+                              │ • task_events (topic) │
+                              │                       │
+                              │ Queues:               │
+                              │ • notification.user   │
+                              │ • notification.task   │
+                              └───────────────────────┘
+                                          │
+                              ┌───────────▼───────────┐
+                              │     MONGODB LAYER     │
+                              ├───────────────────────┤
+                              │ • user-services-db    │
+                              │ • task-services-db    │
+                              │ • notification-db     │
+                              └───────────────────────┘
 ```
 
 ## 📦 Project Structure
 
 ```
-api-gateway/                             # Main API Gateway Directory
-├── user-services/                       # User Management Microservice
-│   ├── index.js                         # Express server with MongoDB models
-│   ├── package.json                     # Dependencies (includes amqplib)
+api-gateway/                             # Main Project Directory
+├── gateway/                             # API Gateway Service (Port 3000)
+│   ├── index.js                         # Rate limiting, Auth proxy & Header forwarding
+│   ├── package.json                     # Gateway dependencies
+│   ├── Dockerfile                       # Container definition
+│   └── .env                             # Port & proxy service endpoints
+│
+├── dashboard/                           # React Dashboard Frontend (Port 5173)
+│   ├── src/                             # React components & glassmorphic styles
+│   ├── package.json                     # Vite & UI dependencies
+│   ├── Dockerfile                       # Container definition
+│   └── index.html                       # HTML template
+│
+├── user-services/                       # User Management Microservice (Port 3001)
+│   ├── index.js                         # User schema, password hashing & JWT generation
+│   ├── package.json                     # Dependencies (amqplib, bcryptjs, jwt)
 │   ├── Dockerfile                       # Container definition
 │   └── README.md                        # Service documentation
 │
-├── task-services/                       # Task Management Microservice
-│   ├── index.js                         # Express server with MongoDB models
-│   ├── package.json                     # Dependencies (includes amqplib)
+├── task-services/                       # Task Management Microservice (Port 3002)
+│   ├── index.js                         # Task schema, context-aware user filters
+│   ├── package.json                     # Dependencies
 │   ├── Dockerfile                       # Container definition
 │   └── README.md                        # Service documentation
 │
-├── notification-services/               # Notification Microservice
-│   ├── index.js                         # RabbitMQ event consumer
-│   ├── package.json                     # Dependencies (includes amqplib)
+├── notification-services/               # Notification Microservice (Port 3003)
+│   ├── index.js                         # RabbitMQ consumer saving event logs
+│   ├── package.json                     # Dependencies
 │   ├── Dockerfile                       # Container definition
 │   └── README.md                        # Service documentation
 │
@@ -113,9 +129,11 @@ docker-compose logs -f
 ```
 
 **Services will be available at:**
-- User Service: `http://localhost:3001`
-- Task Service: `http://localhost:3002`
-- Notification Service: `http://localhost:3003`
+- **React Dashboard UI:** `http://localhost:5173`
+- **API Gateway (Entry Point):** `http://localhost:3000`
+- User Service (Internal): `http://localhost:3001`
+- Task Service (Internal): `http://localhost:3002`
+- Notification Service (Internal): `http://localhost:3003`
 - MongoDB: `mongodb://mongo:27017`
 
 ### Option 2: Local Development Setup
@@ -337,35 +355,50 @@ AMQP_URL=amqp://guest:guest@rabbitmq:5672
 ## 📈 API Documentation
 
 ### Base URLs
-- User Service: `http://localhost:3001`
-- Task Service: `http://localhost:3002`
-- Notification Service: `http://localhost:3003`
+- **API Gateway (All requests):** `http://localhost:3000`
+- User Service (Direct/Internal): `http://localhost:3001`
+- Task Service (Direct/Internal): `http://localhost:3002`
+- Notification Service (Direct/Internal): `http://localhost:3003`
 
 ### Example Requests
 
-**Create User:**
+**1. Register a User (Public):**
 ```bash
-curl -X POST http://localhost:3001/users \
+curl -X POST http://localhost:3000/users/register \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "John Doe",
-    "email": "john@example.com"
+    "name": "Jane Doe",
+    "email": "jane@example.com",
+    "password": "securePassword123"
   }'
 ```
 
-**Get All Tasks:**
+**2. Log In to acquire JWT (Public):**
 ```bash
-curl http://localhost:3002/tasks
-```
-
-**Send Notification:**
-```bash
-curl -X POST http://localhost:3003/notify \
+curl -X POST http://localhost:3000/users/login \
   -H "Content-Type: application/json" \
   -d '{
-    "userId": "user123",
-    "type": "task-created",
-    "message": "Your task has been created"
+    "email": "jane@example.com",
+    "password": "securePassword123"
+  }'
+```
+*Note: Save the token returned in the response for subsequent calls.*
+
+**3. Get All Tasks (JWT Required):**
+```bash
+curl http://localhost:3000/tasks \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+**4. Create a Task (JWT Required - Gateway populates and forwards User ID):**
+```bash
+curl -X POST http://localhost:3000/tasks \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Buy groceries",
+    "description": "Milk, bread, eggs",
+    "priority": "medium"
   }'
 ```
 
@@ -374,6 +407,7 @@ curl -X POST http://localhost:3003/notify \
 ```
 api-gateway/
 ├── README.md                       # This file - Project overview
+├── gateway/                        # Gateway configurations and proxy routing
 ├── user-services/README.md         # User Service docs
 ├── task-services/README.md         # Task Service docs
 ├── notification-services/README.md # Notification Service docs
@@ -388,39 +422,33 @@ Each service README includes:
 - Troubleshooting
 - Performance tips
 
-## 🧪 Testing Services
+## 🧪 Testing Services & E2E Validation
 
-### Test User Service
+### Run Automated E2E Test Suite
+A comprehensive testing suite has been written that simulates the entire lifecycle (Gateway authorization, security rejection, token generation, user context propagation, asynchronous RabbitMQ communication, and notification generation):
+
 ```bash
-# Get all users
-curl http://localhost:3001/users
-
-# Create user
-curl -X POST http://localhost:3001/users \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Test User","email":"test@example.com"}'
+# Ensure services are running first (docker-compose up -d)
+# Then run:
+node test.js
 ```
 
-### Test Task Service
-```bash
-# Get all tasks
-curl http://localhost:3002/tasks
+### Manual Testing with HTTP Client
+You can also use the structured [test.http](file:///C:/Users/abhi7/OneDrive/Desktop/node-js-microservices/api-gateway/test.http) file in your IDE to execute API calls step-by-step.
 
-# Create task
-curl -X POST http://localhost:3002/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Test Task","description":"Test","userId":"123"}'
-```
+### Direct Service Endpoint Testing (Bypassing Gateway)
 
-### Test Notification Service
+If you need to test individual microservices directly (e.g. for developer isolation):
+
 ```bash
-# Health check
+# User Service health
+curl http://localhost:3001/health
+
+# Task Service health
+curl http://localhost:3002/health
+
+# Notification Service health
 curl http://localhost:3003/health
-
-# Send notification
-curl -X POST http://localhost:3003/notify \
-  -H "Content-Type: application/json" \
-  -d '{"userId":"123","type":"test","message":"Test"}'
 ```
 
 ## 🚨 Troubleshooting
