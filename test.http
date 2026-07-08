@@ -1,0 +1,81 @@
+### API GATEWAY SYSTEM API TESTS
+### Mount point: http://localhost:3000
+
+# ----------------- PUBLIC PATHS -----------------
+
+### 1. Root Gateway Status & API Route Mapping
+GET http://localhost:3000/
+Accept: application/json
+
+### 2. Check Gateway Health
+GET http://localhost:3000/health
+Accept: application/json
+
+### 3. User Register (User-Service proxy)
+# @name registerUser
+POST http://localhost:3000/users/register
+Content-Type: application/json
+
+{
+  "name": "Jane Interviewer",
+  "email": "interviewer@example.com",
+  "password": "strongPassword123",
+  "phone": "999-888-7777",
+  "role": "user"
+}
+
+### 4. User Login (User-Service proxy)
+# @name loginUser
+POST http://localhost:3000/users/login
+Content-Type: application/json
+
+{
+  "email": "interviewer@example.com",
+  "password": "strongPassword123"
+}
+
+### 5. Get all users (User-Service proxy)
+GET http://localhost:3000/users
+Accept: application/json
+
+# ----------------- PROTECTED PATHS (JWT REQUIRED) -----------------
+# Paste the token returned from Step 4 Login in the Bearer token below
+
+@authToken = <PASTE_JWT_TOKEN_HERE>
+@userId = <PASTE_USER_ID_HERE>
+@taskId = <PASTE_TASK_ID_HERE>
+
+### 6. Get all tasks (Task-Service proxy - Auth Required)
+GET http://localhost:3000/tasks
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+### 7. Create a new task (Task-Service proxy - Auth Required)
+# Note: Gateway automatically extracts user context from JWT and propagates it
+POST http://localhost:3000/tasks
+Authorization: Bearer {{authToken}}
+Content-Type: application/json
+
+{
+  "title": "Review candidate portfolio",
+  "description": "Examine the API Gateway and Event-Driven architecture",
+  "priority": "high",
+  "dueDate": "2026-07-15T09:00:00.000Z",
+  "tags": ["review", "microservices"]
+}
+
+### 8. Mark a task as completed (Task-Service proxy - Auth Required)
+PUT http://localhost:3000/tasks/{{taskId}}/complete
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+### 9. Get notifications for the authenticated user (Notification-Service proxy - Auth Required)
+GET http://localhost:3000/notifications?userId={{userId}}
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+### 10. Mark a notification as read (Notification-Service proxy - Auth Required)
+@notificationId = <PASTE_NOTIFICATION_ID_HERE>
+PUT http://localhost:3000/notifications/{{notificationId}}/read
+Authorization: Bearer {{authToken}}
+Accept: application/json
