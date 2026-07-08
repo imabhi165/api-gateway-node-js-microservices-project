@@ -6,6 +6,12 @@ services:
       - "27017:27017"
     volumes:
       - ./mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -17,6 +23,12 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   user-services:
     build: ./user-services
@@ -26,7 +38,10 @@ services:
     ports:
       - "3001:3001"
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   task-services:
     build: ./task-services
@@ -36,7 +51,10 @@ services:
     ports:
       - "3002:3002"
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   notification-services:
     build: ./notification-services
@@ -46,7 +64,34 @@ services:
     ports:
       - "3003:3003"
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    build: ./gateway
+    container_name: gateway
+    env_file:
+      - ./gateway/.env
+    ports:
+      - "3000:3000"
+    depends_on:
+      user-services:
+        condition: service_started
+      task-services:
+        condition: service_started
+      notification-services:
+        condition: service_started
+
+  dashboard:
+    build: ./dashboard
+    container_name: dashboard
+    ports:
+      - "5173:5173"
+    depends_on:
+      gateway:
+        condition: service_started
 
 volumes:
   mongo-data:
