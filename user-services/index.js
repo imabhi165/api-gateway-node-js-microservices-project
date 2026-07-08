@@ -54,6 +54,45 @@ async function sendOTPEmail(email, otpCode) {
   }
 }
 
+// Helper function to send OTP SMS via Twilio API
+async function sendSMSOTP(phone, otpCode) {
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_FROM_NUMBER) {
+    console.log("ℹ️ [User Service] Twilio credentials not configured. Skipping SMS dispatch.");
+    return;
+  }
+
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const fromNumber = process.env.TWILIO_FROM_NUMBER;
+
+  try {
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
+    const authHeader = "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64");
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Authorization": authHeader,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        From: fromNumber,
+        To: phone,
+        Body: `🔑 Your AG Microservices account verification OTP is: ${otpCode}. It expires in 5 minutes.`,
+      }).toString(),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || `Twilio HTTP error ${response.status}`);
+    }
+
+    console.log(`📱 [User Service] Verification OTP SMS dispatched successfully to: ${phone}`);
+  } catch (err) {
+    console.error(`❌ [User Service] Failed to send OTP SMS to ${phone}:`, err.message);
+  }
+}
+
 const app = express();
 const JWT_SECRET = process.env.JWT_SECRET || "your_jwt_secret_key_12345";
 const PORT = process.env.PORT || 3001;
@@ -221,6 +260,11 @@ app.post("/register", async (req, res) => {
 
     // Asynchronously dispatch the email so it doesn't block the HTTP response thread
     sendOTPEmail(email, otpCode);
+
+    // Asynchronously dispatch SMS if phone number is provided
+    if (phone) {
+      sendSMSOTP(phone, otpCode);
+    }
 
     res.status(201).json({
       message: "Registration successful. Please verify the OTP sent to your email.",
