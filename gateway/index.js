@@ -8,7 +8,218 @@ const cors = require("cors");
 
 dotenv.config();
 
+const swaggerUi = require("swagger-ui-express");
+const swaggerJsdoc = require("swagger-jsdoc");
+
 const app = express();
+
+// ==================== OPENAPI / SWAGGER DOCUMENTATION ====================
+
+/**
+ * @openapi
+ * /users/register:
+ *   post:
+ *     summary: Register a new user (inactive until verified)
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, email, password]
+ *             properties:
+ *               name:
+ *                 type: string
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *               phone:
+ *                 type: string
+ *               role:
+ *                 type: string
+ *                 enum: [user, admin, moderator]
+ *     responses:
+ *       201:
+ *         description: User profile created successfully; inactive state; OTP dispatched.
+ *       400:
+ *         description: Validation error or email already exists.
+ */
+
+/**
+ * @openapi
+ * /users/verify-otp:
+ *   post:
+ *     summary: Verify and activate account using 6-digit OTP code
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, otp]
+ *             properties:
+ *               email:
+ *                 type: string
+ *               otp:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Account successfully verified and activated.
+ *       400:
+ *         description: Invalid or expired OTP.
+ */
+
+/**
+ * @openapi
+ * /users/login:
+ *   post:
+ *     summary: Authenticate user credentials and retrieve JWT
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Authentication successful; returns JWT token.
+ *       401:
+ *         description: Invalid credentials.
+ *       403:
+ *         description: Account not verified.
+ */
+
+/**
+ * @openapi
+ * /tasks:
+ *   get:
+ *     summary: Query tasks assigned to the current user context
+ *     tags: [Tasks]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: List of tasks.
+ *       401:
+ *         description: Unauthorized.
+ *   post:
+ *     summary: Create a new task (assigned to current user)
+ *     tags: [Tasks]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title]
+ *             properties:
+ *               title:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *               priority:
+ *                 type: string
+ *                 enum: [low, medium, high]
+ *               dueDate:
+ *                 type: string
+ *                 format: date-time
+ *     responses:
+ *       201:
+ *         description: Task created successfully.
+ */
+
+/**
+ * @openapi
+ * /tasks/{id}/complete:
+ *   put:
+ *     summary: Mark a task as completed
+ *     tags: [Tasks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Task completed successfully.
+ */
+
+/**
+ * @openapi
+ * /tasks/{id}:
+ *   delete:
+ *     summary: Delete a task
+ *     tags: [Tasks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Task deleted successfully.
+ */
+
+/**
+ * @openapi
+ * /notifications:
+ *   get:
+ *     summary: Get background event notifications for the user
+ *     tags: [Notifications]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: List of notifications.
+ */
+
+const swaggerOptions = {
+  definition: {
+    openapi: "3.0.0",
+    info: {
+      title: "AG Microservices API Gateway Hub",
+      version: "1.0.0",
+      description: "Interactive documentation dashboard for the event-driven microservices architecture. Register users, verify OTP, log in, create tasks, and read notifications in real-time.",
+    },
+    servers: [
+      {
+        url: "http://localhost:3000",
+        description: "Local Gateway entrypoint",
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
+  },
+  apis: ["./index.js"], // parse specs in this file
+};
+
+const swaggerSpec = swaggerJsdoc(swaggerOptions);
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || "your_jwt_secret_key_12345";
 
@@ -69,6 +280,11 @@ const publicPaths = [
 ];
 
 function authFilter(req, res, next) {
+  // Allow all Swagger docs page assets and routing bypass
+  if (req.path.startsWith("/docs")) {
+    return next();
+  }
+
   const isPublic = publicPaths.some(p => {
     if (p.method && req.method !== p.method) return false;
     return req.path === p.path;
